@@ -24,6 +24,7 @@ interface ChatViewProps {
   onOpenVideoInStudio: (url: string, name: string, plan?: EditPlan) => void;
   onGenerateEditPlanForMessage: (msgId: string, prompt: string, attachment: ChatAttachment) => Promise<void>;
   generatingPlanMsgId: string | null;
+  onOpenServerSettings: () => void;
 }
 
 const STARTER_PROMPTS = [
@@ -108,6 +109,7 @@ export function ChatView({
   onOpenVideoInStudio,
   onGenerateEditPlanForMessage,
   generatingPlanMsgId,
+  onOpenServerSettings,
 }: ChatViewProps) {
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -401,15 +403,37 @@ export function ChatView({
                         }`}
                       >
                         {msg.error ? (
-                          <p>{msg.text}</p>
+                          <div className="space-y-2.5">
+                            <p>{msg.text}</p>
+                            {/server/i.test(msg.text) && (
+                              <button
+                                type="button"
+                                onClick={onOpenServerSettings}
+                                className="inline-flex items-center rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-red-700"
+                              >
+                                Connect Server URL
+                              </button>
+                            )}
+                          </div>
                         ) : msg.text ? (
                           <MarkdownMessage text={msg.text} />
-                        ) : (
+                        ) : isStreaming ? (
                           <div className="flex items-center gap-1.5 py-2 text-sm text-slate-500 dark:text-slate-400">
                             <span>Thinking</span>
                             <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.2s]" />
                             <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:-0.1s]" />
                             <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" />
+                          </div>
+                        ) : (
+                          <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                            <p>No reply received from the lops Ai server. Check your connection or server URL and try again.</p>
+                            <button
+                              type="button"
+                              onClick={onOpenServerSettings}
+                              className="inline-flex items-center rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
+                            >
+                              Connect Server URL
+                            </button>
                           </div>
                         )}
 
@@ -463,7 +487,7 @@ export function ChatView({
       </div>
 
       {/* Bottom Composer */}
-      <div className="border-t border-slate-200/80 bg-[#F7F8FA]/95 px-4 pb-4 pt-3 backdrop-blur dark:border-white/8 dark:bg-[#0B0D10]/95 sm:px-6">
+      <div className="border-t border-slate-200/80 bg-[#F7F8FA]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-white/8 dark:bg-[#0B0D10]/95 sm:px-6">
         <div className="mx-auto max-w-3xl">
           {attachError && (
             <div className="mb-2 flex items-center justify-between rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">

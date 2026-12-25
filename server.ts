@@ -97,6 +97,28 @@ interface IncomingMessage {
 const app = express();
 app.use(express.json({ limit: '25mb' }));
 
+// Allow Capacitor Android/iOS WebView origins to reach /api/* routes.
+const MOBILE_ALLOWED_ORIGINS = new Set([
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+]);
+
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && MOBILE_ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, name: 'lops Ai' });
 });
@@ -173,11 +195,14 @@ app.post('/api/chat', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
   let clientClosed = false;
-  req.on('close', () => {
-    clientClosed = true;
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientClosed = true;
+    }
   });
 
   try {
@@ -204,14 +229,16 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
-    if (!clientClosed) {
+    if (!clientClosed && !res.writableEnded) {
       res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
-      res.end();
     }
   } catch (err) {
     const { message } = extractApiError(err);
-    if (!clientClosed) {
+    if (!clientClosed && !res.writableEnded) {
       res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
+    }
+  } finally {
+    if (!res.writableEnded) {
       res.end();
     }
   }

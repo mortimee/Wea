@@ -38,6 +38,7 @@ import {
   loadImage,
   renderMediaToCanvas,
 } from '../lib/canvasRenderer';
+import { getApiUrl } from '../lib/api';
 
 interface PhotoStudioProps {
   initialPhoto: { url: string; name: string; plan?: EditPlan } | null;
@@ -300,7 +301,7 @@ export function PhotoStudio({ initialPhoto, onSaveToLibrary }: PhotoStudioProps)
 
     try {
       const compressed = await compressImageToBase64(sourceUrl, 768, 0.78);
-      const res = await fetch('/api/edit-plan', {
+      const res = await fetch(getApiUrl('/api/edit-plan'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

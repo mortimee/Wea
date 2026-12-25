@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Film,
   FolderOpen,
+  Globe,
   Image as ImageIcon,
   Menu,
   MessageSquare,
@@ -24,6 +25,13 @@ import { ChatView } from './components/ChatView';
 import { PhotoStudio } from './components/PhotoStudio';
 import { VideoStudio } from './components/VideoStudio';
 import { LibraryView } from './components/LibraryView';
+import {
+  getApiUrl,
+  getSavedServerUrl,
+  isStandaloneMobileApp,
+  normalizeServerUrl,
+  setSavedServerUrl,
+} from './lib/api';
 
 const STORAGE_CONV_KEY = 'lops_ai_conversations_v1';
 const STORAGE_LIB_KEY = 'lops_ai_library_v1';
@@ -70,6 +78,10 @@ export default function App() {
   const [view, setView] = useState<AppView>('chat');
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [showApkInfo, setShowApkInfo] = useState<boolean>(false);
+  const [showServerModal, setShowServerModal] = useState<boolean>(false);
+  const [serverUrlDraft, setServerUrlDraft] = useState<string>(() => getSavedServerUrl());
+  const [serverCheckStatus, setServerCheckStatus] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [checkingServer, setCheckingServer] = useState<boolean>(false);
 
   const [conversations, setConversations] = useState<Conversation[]>(() => {
     const loaded = loadSavedConversations();
@@ -228,7 +240,7 @@ export default function App() {
     setIsStreaming(true);
 
     try {
-      const response = await fetch('/api/chat', {
+      const response = await fetch(getApiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: payloadMessages, mode: view }),
@@ -238,6 +250,15 @@ export default function App() {
       if (!response.ok) {
         const errBody = (await response.json().catch(() => ({}))) as { error?: string };
         throw new Error(errBody.error || `Request failed (${response.status})`);
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('text/event-stream')) {
+        throw new Error(
+          isStandaloneMobileApp()
+            ? 'No lops Ai backend server connected. Tap Connect Server URL to enter your published lops Ai web address.'
+            : 'Unexpected server response. Please check that the lops Ai server is running and try again.'
+        );
       }
 
       if (!response.body) {
@@ -278,6 +299,14 @@ export default function App() {
           }
         }
       }
+
+      if (!accumulated.trim()) {
+        throw new Error(
+          isStandaloneMobileApp()
+            ? 'No reply received from the server. Tap Connect Server URL to verify your published lops Ai URL.'
+            : 'No reply received from the server. Please try sending your message again.'
+        );
+      }
     } catch (err) {
       if ((err as { name?: string })?.name === 'AbortError') {
         return;
@@ -308,7 +337,7 @@ export default function App() {
     const convId = activeConversation.id;
 
     try {
-      const res = await fetch('/api/edit-plan', {
+      const res = await fetch(getApiUrl('/api/edit-plan'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -391,7 +420,7 @@ export default function App() {
       : 'Library';
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[#F7F8FA] text-[#111827] dark:bg-[#0B0D10] dark:text-[#F4F5F7]">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#F7F8FA] text-[#111827] dark:bg-[#0B0D10] dark:text-[#F4F5F7]">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -402,7 +431,7 @@ export default function App() {
 
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-200 dark:border-white/8 dark:bg-[#111419] lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white pt-[env(safe-area-inset-top)] transition-transform duration-200 dark:border-white/8 dark:bg-[#111419] lg:static lg:translate-x-0 lg:pt-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -504,11 +533,24 @@ export default function App() {
         </div>
 
         {/* Footer Controls */}
-        <div className="border-t border-slate-200 p-3 dark:border-white/8">
+        <div className="border-t border-slate-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/8">
+          <button
+            type="button"
+            onClick={() => {
+              setServerUrlDraft(getSavedServerUrl());
+              setServerCheckStatus(null);
+              setShowServerModal(true);
+              setSidebarOpen(false);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
+          >
+            <Globe className="h-4 w-4 shrink-0" />
+            <span className="truncate">Server Connection</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowApkInfo(true)}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
+            className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white"
           >
             <Smartphone className="h-4 w-4 shrink-0" />
             <span className="truncate">Android Debug APK Setup</span>
@@ -527,7 +569,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Clean Single-Row Top Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 dark:border-white/8 dark:bg-[#111419]">
+        <header className="flex min-h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] dark:border-white/8 dark:bg-[#111419]">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -572,6 +614,11 @@ export default function App() {
               onOpenVideoInStudio={handleOpenVideoInStudio}
               onGenerateEditPlanForMessage={handleGenerateEditPlanForMessage}
               generatingPlanMsgId={generatingPlanMsgId}
+              onOpenServerSettings={() => {
+                setServerUrlDraft(getSavedServerUrl());
+                setServerCheckStatus(null);
+                setShowServerModal(true);
+              }}
             />
           )}
           {view === 'photo' && (
@@ -640,6 +687,117 @@ export default function App() {
                 className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
               >
                 Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Server Connection Modal (for Android APK) */}
+      {showServerModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setShowServerModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#13161B]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <h3 className="text-lg font-bold text-slate-950 dark:text-white">
+                Server Connection
+              </h3>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setShowServerModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              When running the Android APK, enter the URL of your published <strong>lops Ai</strong> web app so chat and AI editing can reach the server. Leave blank when using the web app directly.
+            </p>
+            <div className="mt-4 space-y-2">
+              <label
+                htmlFor="server-url-input"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
+                Published App URL
+              </label>
+              <input
+                id="server-url-input"
+                type="url"
+                value={serverUrlDraft}
+                onChange={(e) => setServerUrlDraft(e.target.value)}
+                placeholder="https://your-lops-ai-app.run.app"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-white/10 dark:bg-[#1A1E24] dark:text-white dark:placeholder:text-slate-500"
+              />
+              {serverCheckStatus && (
+                <p
+                  className={`text-xs ${
+                    serverCheckStatus.type === 'ok'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-red-600 dark:text-red-400'
+                  }`}
+                >
+                  {serverCheckStatus.text}
+                </p>
+              )}
+            </div>
+            <div className="mt-5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={checkingServer}
+                onClick={async () => {
+                  const normalized = normalizeServerUrl(serverUrlDraft);
+                  if (serverUrlDraft.trim() && !normalized) {
+                    setServerCheckStatus({
+                      type: 'error',
+                      text: 'Enter a valid http:// or https:// URL.',
+                    });
+                    return;
+                  }
+                  setCheckingServer(true);
+                  setServerCheckStatus(null);
+                  try {
+                    const testUrl = normalized ? `${normalized}/api/health` : '/api/health';
+                    const res = await fetch(testUrl);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const ct = res.headers.get('content-type') || '';
+                    if (!ct.includes('application/json')) {
+                      throw new Error('URL did not respond with lops Ai API JSON.');
+                    }
+                    setSavedServerUrl(normalized);
+                    setServerCheckStatus({
+                      type: 'ok',
+                      text: 'Connected and saved! You can now chat from this app.',
+                    });
+                  } catch (err) {
+                    setServerCheckStatus({
+                      type: 'error',
+                      text:
+                        err instanceof Error
+                          ? `Could not connect: ${err.message}`
+                          : 'Could not reach that server URL.',
+                    });
+                  } finally {
+                    setCheckingServer(false);
+                  }
+                }}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/10"
+              >
+                {checkingServer ? 'Testing…' : 'Test & Save'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSavedServerUrl(serverUrlDraft);
+                  setShowServerModal(false);
+                }}
+                className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              >
+                Save & Close
               </button>
             </div>
           </div>

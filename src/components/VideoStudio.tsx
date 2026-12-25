@@ -36,6 +36,7 @@ import {
   formatTimecode,
   renderMediaToCanvas,
 } from '../lib/canvasRenderer';
+import { getApiUrl } from '../lib/api';
 
 interface VideoStudioProps {
   initialVideo: { url: string; name: string; plan?: EditPlan } | null;
@@ -338,7 +339,7 @@ export function VideoStudio({ initialVideo, onSaveToLibrary }: VideoStudioProps)
 
     try {
       const frame = captureVideoFrameBase64(v, 720);
-      const res = await fetch('/api/edit-plan', {
+      const res = await fetch(getApiUrl('/api/edit-plan'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
