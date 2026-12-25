@@ -1,0 +1,6 @@
+{
+  "name": "lops Ai",
+  "description": "A ChatGPT-style AI assistant with built-in photo editing, video editing, color grading, trimming, captions, and export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

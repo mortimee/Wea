@@ -1,0 +1,8 @@
+{
+  "appId": "com.lopsai.app",
+  "appName": "lops Ai",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
